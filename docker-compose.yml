@@ -1,0 +1,82 @@
+name: projeto-ministack-ui
+
+services:
+  # ─── Ministack UI control plane ───────────────────────────────────────────
+  api:
+    build:
+      context: ./apps/api
+    container_name: ministack-ui-api
+    ports:
+      - "4000:4000"
+    environment:
+      PORT: "4000"
+      HOST: "0.0.0.0"
+      CORS_ORIGIN: "*"
+      IN_DOCKER: "1"
+      DOCKER_SOCKET: /var/run/docker.sock
+      # Reach host-published ports of MiniStacks on other Docker networks
+      DOCKER_HOST_GATEWAY: host.docker.internal
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      # Optional static endpoints (host ports; rewritten to host.docker.internal in-container)
+      # MINISTACK_ENDPOINTS: http://localhost:4566,http://localhost:4567
+    extra_hosts:
+      # Linux Docker: resolve host.docker.internal to the host gateway
+      - "host.docker.internal:host-gateway"
+    volumes:
+      # Permite descobrir/controlar containers MiniStack no host Docker
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on:
+      - ministack-dev
+      - ministack-qa
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./apps/web
+      args:
+        # Em produção o browser fala com /api via nginx proxy
+        VITE_API_URL: ""
+    container_name: ministack-ui-web
+    ports:
+      - "8080:80"
+    depends_on:
+      - api
+    restart: unless-stopped
+
+  # ─── MiniStacks alvo (simuladores AWS) ────────────────────────────────────
+  ministack-dev:
+    image: ministackorg/ministack:latest
+    container_name: ministack-dev
+    ports:
+      - "4566:4566"
+    environment:
+      MINISTACK_REGION: us-east-1
+      MINISTACK_ACCOUNT_ID: "111111111111"
+    labels:
+      com.ministack.ui: "true"
+      com.ministack.name: "dev"
+      com.ministack.region: us-east-1
+      com.ministack.account: "111111111111"
+      com.ministack.role: gateway
+    # Descomente para RDS/ECS/Lambda com containers reais:
+    # volumes:
+    #   - /var/run/docker.sock:/var/run/docker.sock
+    restart: unless-stopped
+
+  ministack-qa:
+    image: ministackorg/ministack:latest
+    container_name: ministack-qa
+    ports:
+      - "4567:4566"
+    environment:
+      MINISTACK_REGION: us-east-1
+      MINISTACK_ACCOUNT_ID: "222222222222"
+    labels:
+      com.ministack.ui: "true"
+      com.ministack.name: "qa"
+      com.ministack.region: us-east-1
+      com.ministack.account: "222222222222"
+      com.ministack.role: gateway
+    restart: unless-stopped
